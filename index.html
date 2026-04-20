@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geometría Pro: Modo Maestro</title>
+    <style>
+        :root { --primary: #2c3e50; --accent: #3498db; --success: #27ae60; --error: #e74c3c; --bg: #f0f3f5; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; }
+        #game-card { background: white; width: 95%; max-width: 480px; padding: 15px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; display: flex; flex-direction: column; gap: 6px; }
+        .header { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .stats { background: #f8f9fa; padding: 5px; border-radius: 8px; font-weight: bold; font-size: 0.8rem; border: 1px solid #eee; }
+        .total-time { grid-column: 1 / 3; background: var(--primary); color: white; font-size: 0.9rem; }
+        #combo-badge { color: #e67e22; font-size: 0.9rem; font-weight: bold; min-height: 1.2rem; }
+        #display-area { height: 150px; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 2px solid #e1e8ed; border-radius: 12px; background: #fff; overflow: hidden; position: relative; }
+        .shake { animation: shake 0.4s; }
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-8px);} 75% {transform: translateX(8px);} }
+        .options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        button { padding: 10px; font-size: 0.8rem; cursor: pointer; border: 2px solid var(--accent); border-radius: 10px; background: white; color: var(--accent); font-weight: bold; transition: 0.2s; }
+        button:hover { background: var(--accent); color: white; }
+        #feedback { min-height: 35px; font-size: 0.85rem; padding: 2px; font-weight: 500; display: flex; align-items: center; justify-content: center; }
+        svg { width: 110px; height: 110px; transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .hidden { display: none; }
+        input { padding: 5px; width: 50px; text-align: center; border-radius: 5px; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+
+<div id="game-card">
+    <div id="setup-screen">
+        <h2 style="margin:0 0 10px 0;">📐 Geometría Expert</h2>
+        <p style="font-size:0.9rem;">Minutos de juego:</p>
+        <input type="number" id="total-min-input" value="3" min="1" max="15">
+        <button onclick="startGame()" style="background:var(--success); color:white; width:100%; border:none; margin-top:15px; padding:12px;">¡EMPEZAR!</button>
+    </div>
+
+    <div id="game-screen" class="hidden" style="display:contents;">
+        <div class="header">
+            <div class="stats total-time">TIEMPO GLOBAL: <span id="global-timer">00:00</span></div>
+            <div class="stats">Pregunta: <span id="q-timer">20</span>s</div>
+            <div class="stats">⭐ Puntos: <span id="score">0</span></div>
+        </div>
+        <div id="combo-badge"></div>
+        <div id="lives-container" style="font-size:1.2rem;">❤️❤️❤️</div>
+        <div id="display-area"></div>
+        <div id="feedback"></div>
+        <div class="options" id="options-bin"></div>
+    </div>
+</div>
+
+<script>
+    const contenido = [
+        { n: "Recta", d: "Línea infinita en ambos sentidos.", s: "M10,50 L90,50", dec: "flechas", lvl: 1, p: "Pista: Recta = Flechas en los dos lados." },
+        { n: "Semirrecta", d: "Tiene origen pero no tiene fin.", s: "M50,50 L90,50", dec: "punto_flecha", lvl: 1, p: "Pista: Semirrecta = Punto y flecha." },
+        { n: "Segmento", d: "Trozo de recta entre dos puntos.", s: "M25,50 L75,50", dec: "puntos", lvl: 1, p: "Pista: Segmento = Dos puntos finales." },
+        { n: "Ángulo Recto", d: "Mide exactamente 90°.", s: "M80,80 L40,80 L40,40", lvl: 2, p: "Pista: Recto = Esquina de cuadrado." },
+        { n: "Ángulo Agudo", d: "Mide menos de 90°.", s: "M75,55 L40,80 L80,80", lvl: 2, p: "Pista: Agudo = Cerradito y pequeño." },
+        { n: "Ángulo Obtuso", d: "Mide más de 90°.", s: "M20,50 L50,80 L90,80", lvl: 2, p: "Pista: Obtuso = Muy abierto." },
+        { n: "Ángulo Llano", d: "Mide 180°.", s: "M10,80 L90,80", lvl: 2, p: "Pista: Llano = Una línea plana." },
+        { n: "Paralelas", d: "Nunca se cortan.", s: "M10,40 L90,40 M10,60 L90,60", lvl: 3, p: "Pista: Como los bordes de una regla." },
+        { n: "Perpendiculares", d: "Se cortan en cruz de 90°.", s: "M50,10 L50,90 M10,50 L90,50", lvl: 3, p: "Pista: Forman esquinas perfectas." },
+        { n: "Complementarios", d: "Suman 90°.", s: "M80,80 L40,80 L40,40 M40,80 L70,50", lvl: 4, p: "Pista: Juntos hacen una L." },
+        { n: "Suplementarios", d: "Suman 180°.", s: "M10,80 L90,80 M50,80 L50,40", lvl: 4, p: "Pista: Juntos hacen una línea recta." },
+        { n: "Opuestos por el vértice", d: "Enfrentados por el punto central.", s: "M20,20 L80,80 M20,80 L80,20", dec: "arco_opuesto", lvl: 4, p: "Pista: Como un espejo en el vértice." }
+    ];
+
+    let score = 0, lives = 3, globalSec, qSec = 20, currentLvl = 1, combo = 0, errors = {};
+    let gInt, qInt, currentQ;
+
+    function startGame() {
+        globalSec = parseInt(document.getElementById('total-min-input').value) * 60;
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+        startGlobalTimer();
+        loadQ();
+    }
+
+    function startGlobalTimer() {
+        gInt = setInterval(() => {
+            globalSec--;
+            let m = Math.floor(globalSec / 60), s = globalSec % 60;
+            document.getElementById('global-timer').innerText = `${m}:${s.toString().padStart(2,'0')}`;
+            if(globalSec <= 0) endGame("⏰ TIEMPO AGOTADO");
+        }, 1000);
+    }
+
+    function loadQ() {
+        if(lives <= 0) return;
+        if(score >= 30 && currentLvl < 2) currentLvl = 2;
+        if(score >= 80 && currentLvl < 3) currentLvl = 3;
+        if(score >= 150 && currentLvl < 4) currentLvl = 4;
+        let pool = contenido.filter(i => i.lvl <= currentLvl);
+        currentQ = pool[Math.floor(Math.random() * pool.length)];
+        renderDisplay();
+        resetQTimer();
+    }
+
+    function renderDisplay() {
+        const area = document.getElementById('display-area');
+        area.innerHTML = "";
+        const isVisual = Math.random() > 0.4;
+        
+        if(isVisual) {
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("viewBox", "0 0 100 100");
+            // ROTACIÓN ALEATORIA
+            const angle = Math.floor(Math.random() * 360);
+            svg.style.transform = `rotate(${angle}deg)`;
+            
+            const path = document.createElementNS(svgNS, "path");
+            path.setAttribute("d", currentQ.s);
+            path.setAttribute("stroke", "#2c3e50"); path.setAttribute("stroke-width", "4"); path.setAttribute("fill", "none");
+            svg.appendChild(path);
+            if(currentQ.dec === "flechas") svg.innerHTML += '<path d="M10,50 l6,-6 M10,50 l6,6 M90,50 l-6,-6 M90,50 l-6,6" stroke="#2c3e50" fill="none" stroke-width="3"/>';
+            if(currentQ.dec === "punto_flecha") svg.innerHTML += '<circle cx="50" cy="50" r="4" fill="red"/><path d="M90,50 l-6,-6 M90,50 l-6,6" stroke="#2c3e50" fill="none" stroke-width="3"/>';
+            if(currentQ.dec === "puntos") svg.innerHTML += '<circle cx="25" cy="50" r="4" fill="black"/><circle cx="75" cy="50" r="4" fill="black"/>';
+            if(currentQ.dec === "arco_opuesto") svg.innerHTML += '<path d="M45,45 Q50,40 55,45 M45,55 Q50,60 55,55" stroke="#e67e22" fill="none" stroke-width="3"/>';
+            area.appendChild(svg);
+        } else {
+            area.innerHTML = `<div style="padding:10px; font-size:0.9rem; font-weight:bold;">${currentQ.d}</div>`;
+        }
+
+        const bin = document.getElementById('options-bin');
+        bin.innerHTML = "";
+        let opts = [currentQ.n];
+        while(opts.length < 4) {
+            let r = contenido[Math.floor(Math.random() * contenido.length)].n;
+            if(!opts.includes(r)) opts.push(r);
+        }
+        opts.sort(() => Math.random() - 0.5).forEach(o => {
+            const btn = document.createElement('button');
+            btn.innerText = o;
+            btn.onclick = () => {
+                if(o === currentQ.n) {
+                    combo++;
+                    let bonus = combo > 2 ? 10 : 0;
+                    score += (10 + bonus);
+                    document.getElementById('score').innerText = score;
+                    document.getElementById('combo-badge').innerText = combo > 2 ? `🔥 COMBO x${combo} (+${bonus} pts)` : "";
+                    document.getElementById('feedback').innerText = "✅ ¡Excelente!";
+                    document.getElementById('feedback').style.color = "var(--success)";
+                    setTimeout(loadQ, 500);
+                } else {
+                    combo = 0;
+                    lives--;
+                    errors[currentQ.n] = (errors[currentQ.n] || 0) + 1;
+                    updateLives();
+                    document.getElementById('combo-badge').innerText = "";
+                    document.getElementById('display-area').classList.add('shake');
+                    setTimeout(() => document.getElementById('display-area').classList.remove('shake'), 400);
+                    document.getElementById('feedback').innerText = "❌ " + currentQ.p;
+                    document.getElementById('feedback').style.color = "var(--error)";
+                    if(lives <= 0) endGame("💔 FIN DE PARTIDA");
+                }
+            };
+            bin.appendChild(btn);
+        });
+    }
+
+    function resetQTimer() {
+        clearInterval(qInt);
+        qSec = 20;
+        document.getElementById('q-timer').innerText = qSec;
+        qInt = setInterval(() => {
+            qSec--;
+            document.getElementById('q-timer').innerText = qSec;
+            if(qSec <= 0) {
+                combo = 0; lives--;
+                updateLives();
+                if(lives > 0) {
+                    document.getElementById('feedback').innerText = "⏰ ¡Tiempo! Reintenta.";
+                    qSec = 20;
+                } else endGame("⏰ SIN TIEMPO");
+            }
+        }, 1000);
+    }
+
+    function updateLives() {
+        document.getElementById('lives-container').innerText = "❤️".repeat(Math.max(0,lives)) + "🖤".repeat(Math.max(0,3-lives));
+    }
+
+    function endGame(m) {
+        clearInterval(gInt); clearInterval(qInt);
+        let rep = "";
+        if(Object.keys(errors).length > 0) {
+            rep = "<div style='font-size:0.8rem; color:red; margin-top:10px;'><strong>Repasar:</strong> " + Object.keys(errors).join(", ") + "</div>";
+        }
+        document.getElementById('display-area').innerHTML = `<h3>${m}</h3><p>Puntos: ${score}</p>${rep}`;
+        document.getElementById('options-bin').innerHTML = '<button onclick="location.reload()" style="grid-column:1/3; background:var(--primary); color:white">REINTENTAR</button>';
+    }
+</script>
+</body>
+</html>
